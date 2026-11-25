@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor do servidor · Agenda da Estética</title>
+<style>
+:root {
+  --bg: #0f1114; --surface: #171a1f; --surface2: #1e2228; --line: #2a2f37; --fg: #eef0f3; --fg2: #b6bcc6; --muted: #7c8491;
+  --accent: #f08a3c; --ok: #3fbf7f; --warn: #e8b13a; --bad: #e5534b; --info: #5aa2f0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 'Segoe UI', system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: #0c0e11ee; backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; }
+header .logo { width: 36px; height: 36px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; color: #111; font-weight: 800; }
+header h1 { font-size: 17px; margin: 0; letter-spacing: .3px; }
+header .sub { color: var(--muted); font-size: 12.5px; }
+header .grow { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 13px; border: 1px solid; }
+.pill::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.pill.ok { color: var(--ok); border-color: #3fbf7f55; background: #3fbf7f14; }
+.pill.warn { color: var(--warn); border-color: #e8b13a55; background: #e8b13a14; }
+.pill.bad { color: var(--bad); border-color: #e5534b55; background: #e5534b14; }
+button, .btn { background: var(--surface2); color: var(--fg); border: 1px solid var(--line); border-radius: 9px; padding: 7px 13px; font: inherit;
+  cursor: pointer; text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+button:hover, .btn:hover { border-color: #444b56; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #141414; font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+main { max-width: 1500px; margin: 0 auto; padding: 18px 20px 40px; display: grid; gap: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; }
+.kpi .l { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+.kpi .v { font-size: 28px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.kpi .v small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.kpi .n { color: var(--muted); font-size: 12px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; min-width: 0; }
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--fg2); margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+.card h2 .r { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.rows { display: grid; grid-template-columns: minmax(120px, auto) 1fr; gap: 6px 14px; }
+.rows .k { color: var(--muted); }
+.rows .x { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.bar { height: 8px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin-top: 4px; }
+.bar > i { display: block; height: 100%; background: var(--info); border-radius: 99px; }
+.bar.warn > i { background: var(--warn); } .bar.bad > i { background: var(--bad); }
+canvas { width: 100%; height: 170px; display: block; }
+.legend { display: flex; gap: 14px; color: var(--fg2); font-size: 12.5px; margin-top: 6px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .8px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 6px 8px; border-bottom: 1px solid #22262d; vertical-align: top; font-variant-numeric: tabular-nums; }
+td.mono, .mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; border: 1px solid; }
+.tag.ok { color: var(--ok); border-color: #3fbf7f55; } .tag.warn { color: var(--warn); border-color: #e8b13a55; } .tag.bad { color: var(--bad); border-color: #e5534b55; }
+.tag.mut { color: var(--muted); border-color: var(--line); }
+.muted { color: var(--muted); }
+.scroll { max-height: 360px; overflow: auto; }
+.wide { grid-column: 1 / -1; }
+.addr a { color: var(--info); }
+#login { position: fixed; inset: 0; background: #000b; display: none; place-items: center; z-index: 10; }
+#login form { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(360px, 92vw); display: grid; gap: 10px; }
+#login input { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; font: inherit; }
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #222831; border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; display: none; z-index: 20; }
+#offline { display: none; background: #e5534b22; border: 1px solid #e5534b66; color: #ffb3ae; border-radius: 12px; padding: 12px 16px; }
+@media (max-width: 600px) { header { padding: 10px 14px; } main { padding: 14px; } .kpi .v { font-size: 23px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">A</div>
+  <div>
+    <h1>Monitor do servidor</h1>
+    <div class="sub" id="sub">Agenda da Estética</div>
+  </div>
+  <span id="status" class="pill warn">Carregando…</span>
+  <div class="grow"></div>
+  <span class="sub" id="updated"></span>
+  <button id="pause" title="Parar ou voltar a atualizar a cada 2 segundos">Pausar</button>
+  <a class="btn" href="/" target="_blank" rel="noopener">Abrir a agenda</a>
+</header>
+
+<main>
+  <div id="offline"></div>
+
+  <section class="kpis">
+    <div class="kpi"><div class="l">CPU da API</div><div class="v" id="k-cpu">–</div><div class="n" id="k-cpu-n"></div></div>
+    <div class="kpi"><div class="l">Memória da API</div><div class="v" id="k-mem">–</div><div class="n" id="k-mem-n"></div></div>
+    <div class="kpi"><div class="l">CPU da máquina</div><div class="v" id="k-mcpu">–</div><div class="n" id="k-mcpu-n"></div></div>
+    <div class="kpi"><div class="l">Memória da máquina</div><div class="v" id="k-mmem">–</div><div class="n" id="k-mmem-n"></div></div>
+    <div class="kpi"><div class="l">Requisições / min</div><div class="v" id="k-rpm">–</div><div class="n" id="k-rpm-n"></div></div>
+    <div class="kpi"><div class="l">Aparelhos conectados</div><div class="v" id="k-live">–</div><div class="n">apps abertos agora</div></div>
+    <div class="kpi"><div class="l">Tempo de resposta</div><div class="v" id="k-lat">–</div><div class="n" id="k-lat-n"></div></div>
+    <div class="kpi"><div class="l">Ligada há</div><div class="v" id="k-up">–</div><div class="n" id="k-up-n"></div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><h2>Processamento <span class="r muted">últimos 15 min</span></h2><canvas id="c-cpu"></canvas>
+      <div class="legend"><span><i style="background:var(--accent)"></i>API</span><span><i style="background:var(--info)"></i>Máquina</span></div></div>
+    <div class="card"><h2>Memória <span class="r muted">últimos 15 min</span></h2><canvas id="c-mem"></canvas>
+      <div class="legend"><span><i style="background:var(--accent)"></i>API (MB)</span><span><i style="background:#9b7bf0"></i>Heap do .NET (MB)</span></div></div>
+    <div class="card"><h2>Uso <span class="r muted">últimos 15 min</span></h2><canvas id="c-req"></canvas>
+      <div class="legend"><span><i style="background:var(--ok)"></i>Requisições/min</span><span><i style="background:var(--info)"></i>Aparelhos conectados</span><span><i style="background:var(--bad)"></i>Erros</span></div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><h2>Banco de dados <span class="r" id="db-tag"></span></h2><div class="rows" id="db"></div></div>
+    <div class="card"><h2>Serviços de fundo</h2><div class="rows" id="svc"></div></div>
+    <div class="card"><h2>Backup <span class="r"><button id="btn-backup" class="primary">Fazer backup agora</button></span></h2>
+      <div class="rows" id="bk"></div><div id="bk-hist" style="margin-top:10px"></div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><h2>Movimento</h2><div class="rows" id="biz"></div></div>
+    <div class="card"><h2>Máquina</h2><div class="rows" id="mach"></div></div>
+    <div class="card"><h2>API</h2><div class="rows" id="api"></div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><h2>Requisições <span class="r muted" id="req-sum"></span></h2>
+      <div class="scroll"><table><thead><tr><th>Rota</th><th>Total</th><th>Média</th><th>Máx.</th><th>Erros</th></tr></thead><tbody id="routes"></tbody></table></div>
+      <h2 style="margin-top:14px">Mais lentas</h2>
+      <table><thead><tr><th>Rota</th><th>Média</th><th>Máx.</th></tr></thead><tbody id="slow"></tbody></table></div>
+    <div class="card"><h2>Avisos e erros <span class="r"><button id="btn-log">Baixar o log de hoje</button></span></h2>
+      <div class="muted" id="log-sum" style="margin-bottom:8px"></div>
+      <div class="scroll"><table><thead><tr><th>Quando</th><th>Nível</th><th>Mensagem</th></tr></thead><tbody id="logs"></tbody></table></div></div>
+  </section>
+</main>
+
+<div id="login"><form id="login-form">
+  <h2 style="margin:0 0 4px">Entrar no monitor</h2>
+  <div class="muted">De outro aparelho, o monitor pede o login do dono da estética.</div>
+  <input id="l-user" placeholder="Usuário" autocomplete="username" required>
+  <input id="l-pass" type="password" placeholder="Senha" autocomplete="current-password" required>
+  <div id="l-err" style="color:var(--bad)"></div>
+  <button class="primary" type="submit">Entrar</button>
+</form></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let token = sessionStorage.getItem('monitor-token') || '';
+let paused = false, timer = null, last = null, failures = 0;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n0 = (v) => v == null ? '–' : Math.round(v).toLocaleString('pt-BR');
+const n1 = (v) => v == null ? '–' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+const mb = (v) => v == null ? '–' : v >= 1024 ? `${n1(v / 1024)} GB` : `${n0(v)} MB`;
+const ms = (v) => v == null ? '–' : v >= 1000 ? `${n1(v / 1000)} s` : `${n0(v)} ms`;
+const dur = (s) => { if (s == null) return '–'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${String(m).padStart(2, '0')}min` : `${m} min`; };
+const when = (iso) => { if (!iso) return '–'; const d = new Date(iso); const today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString('pt-BR') : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+const rows = (el, list) => { $(el).innerHTML = list.filter(Boolean).map(([k, v]) => `<div class="k">${esc(k)}</div><div class="x">${v}</div>`).join(''); };
+const tag = (text, cls) => `<span class="tag ${cls}">${esc(text)}</span>`;
+const bar = (pct, warnAt = 75, badAt = 90) => `<div class="bar ${pct >= badAt ? 'bad' : pct >= warnAt ? 'warn' : ''}"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>`;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500); }
+
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const r = await fetch(path, { ...opts, headers, cache: 'no-store' });
+  if (r.status === 401) { showLogin(); throw new Error('login'); }
+  return r;
+}
+
+function showLogin() { $('login').style.display = 'grid'; $('l-user').focus(); }
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('l-err').textContent = '';
+  try {
+    const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('l-user').value, password: $('l-pass').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('l-err').textContent = j.mensagem || 'Usuário ou senha incorretos.'; return; }
+    token = j.accessToken; sessionStorage.setItem('monitor-token', token);
+    $('login').style.display = 'none'; $('l-pass').value = ''; refresh();
+  } catch { $('l-err').textContent = 'Sem conexão com o servidor.'; }
+});
+
+function chart(canvas, series, { max, unit = '' } = {}) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const pts = series[0]?.data.length || 0;
+  const top = max ?? Math.max(1, ...series.flatMap((s) => s.data)) * 1.15;
+  const L = 40, R = 6, T = 8, B = 18, W = w - L - R, H = h - T - B;
+  g.font = '11px Segoe UI'; g.fillStyle = '#7c8491'; g.strokeStyle = '#262b33'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const y = T + H - H * i / 4; g.beginPath(); g.moveTo(L, y); g.lineTo(L + W, y); g.stroke();
+    const v = top * i / 4; g.fillText(`${v >= 100 ? Math.round(v) : v.toFixed(v < 10 ? 1 : 0)}${unit}`, 2, y + 4); }
+  if (pts < 2) { g.fillText('Juntando dados…', L + 8, T + H / 2); return; }
+  for (const s of series) {
+    g.strokeStyle = s.color; g.lineWidth = 2; g.beginPath();
+    s.data.forEach((v, i) => { const x = L + W * i / (pts - 1), y = T + H - H * Math.min(v, top) / top; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    if (s.fill) { g.lineTo(L + W, T + H); g.lineTo(L, T + H); g.closePath(); g.fillStyle = s.color + '22'; g.fill(); }
+  }
+  const first = new Date(last.historico[0].at), lastAt = new Date(last.historico[last.historico.length - 1].at);
+  g.fillStyle = '#7c8491'; g.fillText(first.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), L, h - 4);
+  const t = lastAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); g.fillText(t, L + W - g.measureText(t).width, h - 4);
+}
+
+function render(d) {
+  last = d;
+  const st = d.saude.status;
+  const s = $('status');
+  s.className = `pill ${st === 'ok' ? 'ok' : st === 'atencao' ? 'warn' : 'bad'}`;
+  s.textContent = st === 'ok' ? 'No ar' : st === 'atencao' ? 'No ar, com atenção' : 'Sem banco de dados';
+  $('sub').textContent = `${d.api.maquina} · versão ${d.api.versao} · ${d.api.servicoWindows ? 'serviço do Windows' : 'rodando em janela'}`;
+  $('updated').textContent = `atualizado ${new Date(d.agora).toLocaleTimeString('pt-BR')}`;
+
+  const h = d.historico, lastS = h[h.length - 1] || {};
+  $('k-cpu').innerHTML = `${n1(d.api.cpu)}<small>%</small>`;
+  $('k-cpu-n').textContent = `${d.maquina.nucleos} núcleos · ${d.api.threads} threads`;
+  $('k-mem').innerHTML = mb(d.api.memoriaMb);
+  $('k-mem-n').textContent = `heap do .NET ${mb(d.api.gcHeapMb)}`;
+  $('k-mcpu').innerHTML = `${n1(d.maquina.cpu)}<small>%</small>`;
+  $('k-mcpu-n').textContent = 'todos os programas';
+  $('k-mmem').innerHTML = `${n0(d.maquina.memoriaUso)}<small>%</small>`;
+  $('k-mmem-n').textContent = `${mb(d.maquina.memoriaLivreMb)} livres de ${mb(d.maquina.memoriaTotalMb)}`;
+  const rpm = h.length ? h.slice(-15).reduce((a, x) => a + x.requestsPerMinute, 0) / Math.min(15, h.length) : 0;
+  $('k-rpm').innerHTML = n0(rpm);
+  $('k-rpm-n').textContent = `${n0(d.requisicoes.total)} desde que ligou`;
+  $('k-live').innerHTML = n0(d.requisicoes.aparelhosConectados);
+  $('k-lat').innerHTML = ms(d.requisicoes.medianaMs);
+  $('k-lat-n').textContent = `mediana · 95% abaixo de ${ms(d.requisicoes.p95Ms)}`;
+  $('k-up').innerHTML = dur(d.api.ligadaHaSegundos);
+  $('k-up-n').textContent = `desde ${when(d.api.iniciadaEm)}`;
+
+  chart($('c-cpu'), [{ color: '#5aa2f0', data: h.map((x) => x.cpuMachine), fill: true }, { color: '#f08a3c', data: h.map((x) => x.cpuApi) }], { max: 100, unit: '%' });
+  chart($('c-mem'), [{ color: '#f08a3c', data: h.map((x) => x.memoryMb), fill: true }, { color: '#9b7bf0', data: h.map((x) => x.gcHeapMb) }]);
+  chart($('c-req'), [{ color: '#3fbf7f', data: h.map((x) => x.requestsPerMinute), fill: true }, { color: '#5aa2f0', data: h.map((x) => x.live) },
+    { color: '#e5534b', data: h.map((x) => x.serverErrors) }]);
+
+  const b = d.banco;
+  $('db-tag').innerHTML = b.conectado ? tag('Conectado', 'ok') : tag('Sem conexão', 'bad');
+  if (b.conectado) {
+    const total = (b.dadosMb || 0) + (b.logMb || 0);
+    const pct = b.limiteGb ? (b.dadosMb / 1024) / b.limiteGb * 100 : null;
+    rows('db', [['Servidor', esc(b.servidor)], ['Banco', esc(b.banco)], ['Versão', `${esc(b.edicao)} ${esc(b.versao)}`],
+      ['Tamanho', `${mb(total)} <span class="muted">(dados ${mb(b.dadosMb)}, log ${mb(b.logMb)})</span>${pct != null ? bar(pct, 70, 85) + `<span class="muted">${n1(pct)}% do limite de ${b.limiteGb} GB do Express</span>` : ''}`],
+      ['Resposta', ms(b.respostaMs)], ['Autenticação', esc(b.autenticacao)]]);
+  } else rows('db', [['Erro', `<span style="color:var(--bad)">${esc(b.erro || d.saude.error || 'sem conexão')}</span>`]]);
+
+  const v = d.servicos, biz = d.negocio;
+  rows('svc', [
+    ['WhatsApp', `${esc(v.whatsApp.modo)}${v.whatsApp.numeros ? ` · ${v.whatsApp.numeros} número(s)` : ''}${v.whatsApp.modo.startsWith('Cloud') && !v.whatsApp.assinatura ? ' ' + tag('webhook sem assinatura', 'warn') : ''}`],
+    ['Fila do bot', `${v.fila.pendentes} pendente(s)${v.fila.maisAntigaSegundos ? ` · mais antiga há ${dur(v.fila.maisAntigaSegundos)}` : ''} ${v.fila.falhas24h ? tag(`${v.fila.falhas24h} falha(s) em 24 h`, 'bad') : tag('em dia', 'ok')}`],
+    ['Lembretes', v.lembretes.falhas24h ? tag(`${v.lembretes.falhas24h} falha(s) em 24 h`, 'bad') : tag('sem falhas em 24 h', 'ok')],
+    ['Leitura de placa', v.leituraDePlaca ? tag('ligada (nuvem)', 'ok') : tag('sem token: só LPR da câmera e digitada', 'mut')],
+    biz && ['Câmeras', `${biz.cameras} ${biz.camerasComErro ? tag(`${biz.camerasComErro} sem imagem`, 'warn') : biz.cameras ? tag('todas respondendo', 'ok') : ''}`],
+  ]);
+  rows('biz', biz ? [['Agendamentos hoje', n0(biz.agendamentosHoje)], ['Clientes', n0(biz.clientes)], ['Carros no pátio', n0(biz.ticketsAbertos)],
+    ['Filiais', n0(biz.filiais)], ['Usuários ativos', n0(biz.usuarios)]] : [['', '<span class="muted">sem banco</span>']]);
+
+  const k = d.backup, lb = k.ultimo, nw = k.maisRecente;
+  const lastOk = lb?.ok ? lb.at : nw?.em;
+  const age = lastOk ? (Date.now() - new Date(lastOk)) / 3600000 : null;
+  rows('bk', [
+    ['Automático', k.ativo ? `${tag('ligado', 'ok')} todo dia às ${esc(k.hora)} · guarda ${k.manterDias} dias` : tag('desligado', 'warn')],
+    ['Último', lastOk ? `${when(lastOk)} ${age > 30 ? tag('mais de um dia', 'warn') : tag('em dia', 'ok')}` : tag('nenhum ainda', 'warn')],
+    lb && !lb.ok && ['Falhou', `<span style="color:var(--bad)">${when(lb.at)}: ${esc(lb.error)}</span>`],
+    nw && ['Arquivo', `<span class="mono">${esc(nw.arquivo)}</span> <span class="muted">(${mb(nw.tamanhoMb)})</span>`],
+    ['Pasta', `<span class="mono">${esc(k.pasta || 'padrão do SQL Server')}</span>`],
+    ['Cópia', k.copiarPara ? `<span class="mono">${esc(k.copiarPara)}</span>` : '<span class="muted">sem segunda cópia (recomendado: HD externo ou nuvem)</span>'],
+  ]);
+  $('btn-backup').disabled = k.emAndamento;
+  $('btn-backup').textContent = k.emAndamento ? 'Fazendo backup…' : 'Fazer backup agora';
+  $('bk-hist').innerHTML = k.historico.length ? `<table><thead><tr><th>Quando</th><th></th><th>Tamanho</th><th>Tempo</th><th>Motivo</th></tr></thead><tbody>${
+    k.historico.map((x) => `<tr><td>${when(x.at)}</td><td>${x.ok ? tag('ok', 'ok') : tag('erro', 'bad')}</td><td>${mb(x.sizeMb)}</td><td>${n1(x.seconds)} s</td><td>${esc(x.reason)}</td></tr>`).join('')}</tbody></table>` : '';
+
+  const m = d.maquina;
+  rows('mach', [['Nome', esc(d.api.maquina)], ['Sistema', esc(d.api.sistema)], ['Processador', `${m.nucleos} núcleos · ${n1(m.cpu)}% em uso`],
+    ['Memória', `${mb(m.memoriaTotalMb - m.memoriaLivreMb)} de ${mb(m.memoriaTotalMb)}${bar(m.memoriaUso)}`],
+    ...m.discos.map((x) => [`Disco ${x.unidade}`, `${n1(x.livreGb)} GB livres de ${n0(x.totalGb)} GB${bar(100 - x.livreGb / x.totalGb * 100, 80, 92)}`]),
+    ['Ligada há', dur(m.ligadaHaSegundos)]]);
+
+  const a = d.api;
+  rows('api', [['Versão', `${esc(a.versao)} · ${esc(a.ambiente)}`], ['Como roda', a.servicoWindows ? 'Serviço do Windows (liga sozinha)' : 'Janela / terminal'],
+    ['Endereços', `<div class="addr"><a href="${esc(a.enderecos.local)}" target="_blank">${esc(a.enderecos.local)}</a>${a.enderecos.rede.map((u) => `<br><a href="${esc(u)}" target="_blank">${esc(u)}</a> <span class="muted">(celular na rede)</span>`).join('')}</div>`],
+    ['.NET', esc(a.dotnet)], ['Processo', `PID ${a.pid} · ${a.threads} threads · ${n0(a.handles)} handles`],
+    ['Memória', `${mb(a.memoriaMb)} em uso · ${mb(a.memoriaPrivadaMb)} privada · heap ${mb(a.gcHeapMb)}`],
+    ['Coletor (GC)', `gerações 0/1/2: ${a.gcColetas.join(' / ')} · pausas ${ms(a.gcPausaMs)}`],
+    ['Thread pool', `${a.threadPool.threads} threads · ${a.threadPool.naFila} na fila`], ['Pasta', `<span class="mono">${esc(a.pasta)}</span>`]]);
+
+  const r = d.requisicoes;
+  $('req-sum').textContent = `${n0(r.total)} no total · ${n0(r.erros5xx)} erros do servidor · ${n0(r.erros4xx)} recusadas`;
+  $('routes').innerHTML = r.rotas.map((x) => `<tr><td class="mono">${esc(x.rota)}</td><td>${n0(x.total)}</td><td>${ms(x.mediaMs)}</td><td>${ms(x.maxMs)}</td><td>${x.erros ? tag(x.erros, 'bad') : ''}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">Nenhuma requisição ainda.</td></tr>';
+  $('slow').innerHTML = r.lentas.map((x) => `<tr><td class="mono">${esc(x.rota)}</td><td>${ms(x.mediaMs)}</td><td>${ms(x.maxMs)}</td></tr>`).join('')
+    || '<tr><td colspan="3" class="muted">–</td></tr>';
+
+  const L = d.logs;
+  $('log-sum').textContent = `${n0(L.erros)} erro(s) e ${n0(L.avisos)} aviso(s) desde que a API ligou${L.pasta ? ` · log completo em ${L.pasta}` : ''}`;
+  $('btn-log').disabled = !L.pasta;
+  $('logs').innerHTML = L.recentes.map((x) => `<tr><td>${when(x.at)}</td><td>${x.level === 'AVISO' ? tag('aviso', 'warn') : tag(x.level.toLowerCase(), 'bad')}</td>
+    <td><div>${esc(x.message)}</div><div class="muted mono">${esc(x.category)}${x.exception ? ' · ' + esc(x.exception) : ''}</div></td></tr>`).join('')
+    || '<tr><td colspan="3" class="muted">Nenhum aviso nem erro. 👍</td></tr>';
+}
+
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const r = await api('/api/monitor?minutos=15');
+    if (r.status === 403) { $('offline').style.display = 'block'; $('offline').textContent = 'Este login não é do dono: o monitor é só para o dono.'; return; }
+    render(await r.json());
+    failures = 0; $('offline').style.display = 'none';
+  } catch (e) {
+    if (e.message === 'login') return;
+    failures++;
+    $('offline').style.display = 'block';
+    $('offline').textContent = `A API não está respondendo (${failures}ª tentativa). Se ela parou, reinicie pelo ícone da bandeja ou em services.msc (Agenda da Estética).`;
+    $('status').className = 'pill bad'; $('status').textContent = 'Fora do ar';
+  }
+  if (!paused) timer = setTimeout(refresh, 2000);
+}
+
+$('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Continuar' : 'Pausar'; if (!paused) refresh(); });
+$('btn-backup').addEventListener('click', async () => {
+  $('btn-backup').disabled = true; $('btn-backup').textContent = 'Fazendo backup…';
+  try {
+    const r = await api('/api/monitor/backup', { method: 'POST' });
+    const j = await r.json();
+    toast(j.ok ? `Backup conferido: ${j.file} (${mb(j.sizeMb)})` : `O backup falhou: ${j.error}`);
+  } catch (e) { if (e.message !== 'login') toast('Não consegui falar com a API.'); }
+  refresh();
+});
+$('btn-log').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/monitor/log-arquivo');
+    if (!r.ok) { toast((await r.json()).mensagem || 'Sem log.'); return; }
+    const url = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement('a'), { href: url, download: `api-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}.log` });
+    a.click(); URL.revokeObjectURL(url);
+  } catch (e) { if (e.message !== 'login') toast('Não consegui baixar o log.'); }
+});
+window.addEventListener('resize', () => last && render(last));
+refresh();
+</script>
+</body>
+</html>

@@ -2,6 +2,8 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Api.Agenda;
 using Api.Controllers;
+using Api.Monitoring;
+using Api.Setup;
 using Api.Security;
 using Api.Swagger;
 using Application;
@@ -14,10 +16,39 @@ using Infrastructure.WhatsApp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
-var builder = WebApplication.CreateBuilder(args);
+// Comandos do instalador (criar o banco, o dono e a configuração; desinstalar).
+if (SetupCommand.Handles(args))
+{
+    Environment.ExitCode = await SetupCommand.RunAsync(args);
+    return;
+}
+
+// Como serviço do Windows a pasta de trabalho é System32: a configuração e o app web ficam na pasta da API.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    // Instalado (tem appsettings.Production.json ao lado do Api.exe): a pasta da API, de onde quer que seja chamado.
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() || File.Exists(Path.Combine(AppContext.BaseDirectory, "appsettings.Production.json"))
+        ? AppContext.BaseDirectory
+        : null,
+});
+builder.Host.UseWindowsService(o => o.ServiceName = "AgendaEstetica");
+
+// Últimos avisos e erros (monitor) e, com Logs:Pasta, o log completo em arquivo por dia.
+var logSink = new LogSink(builder.Configuration["Logs:Pasta"], builder.Configuration.GetValue("Logs:ManterDias", 30));
+builder.Services.AddSingleton(logSink);
+builder.Logging.AddProvider(new LogSinkProvider(logSink));
+
+// Monitor: requisições, CPU/memória (amostra a cada 2 s) e backup diário do banco.
+builder.Services.AddSingleton<RequestMetrics>();
+builder.Services.AddSingleton<SystemSampler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemSampler>());
+builder.Services.AddSingleton<BackupService>();
+builder.Services.AddHostedService<BackupWorker>();
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 
@@ -97,7 +128,7 @@ if (behindProxy)
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
     {
         o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-        o.KnownNetworks.Clear();
+        o.KnownIPNetworks.Clear();
         o.KnownProxies.Clear();
     });
 }
@@ -199,6 +230,8 @@ await using (var scope = app.Services.CreateAsyncScope())
 if (behindProxy)
     app.UseForwardedHeaders();
 
+app.UseMiddleware<RequestMetricsMiddleware>();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -259,6 +292,9 @@ app.MapGet("/health", async (HealthProbe probe, CancellationToken ct) =>
     };
     return r.Database ? Results.Ok(body) : Results.Json(body, statusCode: StatusCodes.Status503ServiceUnavailable);
 }).AllowAnonymous();
+
+// Página do monitor do servidor (os dados vêm de /api/monitor: sem login neste computador, com o login do dono de fora).
+app.MapGet("/monitor", () => Results.Content(MonitorPage.Html, "text/html; charset=utf-8")).AllowAnonymous().ExcludeFromDescription();
 
 // Endereço do app que não é arquivo nem API (ex.: recarregar a página numa rota do app): devolve o index.html.
 if (webFiles is not null)

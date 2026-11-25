@@ -7,6 +7,8 @@
     <AssemblyName>Api</AssemblyName>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
+    <Version>1.0.0</Version>
+    <Product>Agenda da Estética</Product>
     <UserSecretsId>4dea1e11-51b4-4a0a-93d0-ff0090b71344</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
@@ -16,7 +18,11 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.1" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="7.2.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Monitoring\monitor.html" LogicalName="monitor.html" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Application\Application.csproj" />

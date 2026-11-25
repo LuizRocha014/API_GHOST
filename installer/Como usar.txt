@@ -1,0 +1,65 @@
+﻿AGENDA DA ESTÉTICA - COMO USAR
+==============================
+
+O instalador deixou tudo rodando neste computador:
+
+  - O SERVIDOR (API) roda como serviço do Windows chamado "Agenda da Estética": liga sozinho junto com o
+    computador e religa sozinho se cair. Não precisa deixar janela aberta.
+  - O BANCO DE DADOS fica no SQL Server Express deste computador.
+  - O BACKUP do banco é feito todo dia, sozinho, na hora escolhida na instalação (se o computador estava
+    desligado nessa hora, ele faz alguns minutos depois de ligar).
+
+ONDE ABRIR
+  - App da agenda neste computador: atalho "Agenda da Estética" (ou no navegador: http://localhost:PORTA).
+  - Celular: instale o APK da pasta "celular" e use como servidor o endereço deste computador na rede,
+    com a porta (ex.: http://192.168.0.10:5000). O celular precisa estar no mesmo Wi-Fi.
+  - Monitor do servidor: atalho "Monitor do servidor" (http://localhost:PORTA/monitor).
+
+ÍCONE PERTO DO RELÓGIO
+  Verde = no ar · Amarelo = no ar com atenção · Vermelho = fora do ar · Cinza = serviço parado.
+  Botão direito: abrir o monitor ou a agenda, endereços para o celular, fazer backup agora, pastas de
+  backup e logs, reiniciar/parar/iniciar a API (o Windows pede permissão de administrador).
+
+MONITOR DO SERVIDOR
+  Mostra, ao vivo: CPU e memória da API e do computador (com gráficos dos últimos 15 minutos), requisições
+  por minuto, aparelhos conectados, tempo de resposta, banco de dados (tamanho, limite de 10 GB do Express,
+  tempo de resposta), fila do WhatsApp, lembretes, câmeras do estacionamento, backups (com botão "Fazer
+  backup agora"), discos, endereços, avisos e erros recentes e o log do dia para baixar.
+  Neste computador abre direto; de outro aparelho pede o login do dono.
+
+ATUALIZAR
+  Rode o instalador da versão nova: ele para o serviço, troca os arquivos e liga de novo. Banco,
+  configuração e usuários são mantidos.
+
+PASTAS
+  Programa:   C:\Program Files\Agenda da Estetica
+  Dados/logs: C:\ProgramData\AgendaEstetica (logs da API em "logs", backups em "backups")
+  Log da instalação: C:\ProgramData\AgendaEstetica\instalacao.log
+
+SE ALGO DER ERRADO
+  - Ícone vermelho: botão direito > Reiniciar a API. Veja os erros no monitor ou em
+    C:\ProgramData\AgendaEstetica\logs.
+  - Esqueceu a senha do dono: no Prompt de Comando como administrador, rode
+      "C:\Program Files\Agenda da Estetica\api\Api.exe" redefinir-senha <login>
+    (pare o serviço antes, ou rode com ele ligado: a senha provisória aparece na tela).
+  - Celular não conecta: confira o Wi-Fi, o endereço (ícone > Endereços para o celular) e se a porta foi
+    liberada no firewall (rode o instalador de novo marcando essa opção).
+
+RESTAURAR UM BACKUP
+  Os arquivos .bak ficam na pasta de backups. Para restaurar, pare o serviço (ícone > Parar a API) e use o
+  SQL Server Management Studio (Restaurar banco de dados) ou:
+    sqlcmd -S .\SQLEXPRESS -E -Q "RESTORE DATABASE [AgendaEstetica] FROM DISK='C:\...\AgendaEstetica-AAAAMMDD-HHMMSS.bak' WITH REPLACE"
+  Depois ligue de novo (ícone > Iniciar a API).
+
+INSTALAR SEM TELAS (outro computador, automação)
+  AgendaEstetica-Setup-X.exe /VERYSILENT /SUPPRESSMSGBOXES /LOG="C:\instalacao.txt"
+      /EMPRESA="Brilho Total" /FILIAL="Matriz" /NOME="Seu nome" /LOGIN=dono /SENHA=SuaSenha123
+      [/PORTA=5000] [/SERVIDOR=".\SQLEXPRESS" /BANCO=AgendaEstetica /USUARIOSQL=... /SENHASQL=...]
+      [/BACKUP="D:\Backups"] [/COPIA="E:\Backups"] [/HORA=02:30] [/DIAS=14]
+      [/TASKS="firewall,inicio,atalhos"] [/COMPONENTS="api,bandeja,app,celular"]
+  Sem /SERVIDOR, instala (ou usa) o SQL Server Express deste computador. A senha aparece na linha de
+  comando: troque-a no app depois, se outras pessoas usam este computador.
+
+DESINSTALAR
+  Configurações do Windows > Aplicativos > Agenda da Estética (servidor). Ele pergunta se apaga também o
+  banco de dados; os arquivos de backup nunca são apagados.

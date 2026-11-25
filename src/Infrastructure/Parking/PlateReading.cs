@@ -4,9 +4,7 @@ using System.Text.Json;
 using Application.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace Infrastructure.Parking;
 
@@ -73,10 +71,16 @@ public sealed class MotionDetector : IMotionDetector
         byte[] current;
         try
         {
-            using var img = Image.Load<L8>(image);
-            img.Mutate(x => x.Resize(64, 36));
+            using var decoded = SKBitmap.Decode(image) ?? throw new InvalidDataException("Imagem inválida.");
+            using var small = decoded.Resize(new SKImageInfo(64, 36, SKColorType.Rgba8888, SKAlphaType.Premul),
+                new SKSamplingOptions(SKFilterMode.Linear)) ?? throw new InvalidDataException("Imagem inválida.");
+            var pixels = small.Pixels;
             current = new byte[64 * 36];
-            img.CopyPixelDataTo(current);
+            for (var i = 0; i < current.Length; i++)
+            {
+                var c = pixels[i];
+                current[i] = (byte)((c.Red * 299 + c.Green * 587 + c.Blue * 114) / 1000);
+            }
         }
         catch (Exception)
         {
