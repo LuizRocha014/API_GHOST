@@ -128,7 +128,7 @@ pede endereço e preços; a equipe responde pela caixa de entrada (`api/agenda/{
 - **Estacionamento rotativo e câmeras:** câmeras IP e canais de DVR (imagem ao vivo pela API, busca na rede por ONVIF e
   portas), leitura de placa (câmera com LPR, leitura na nuvem ou digitada), mensalistas, tickets com tabela e pátio. Ver
   [`docs/estacionamento.md`](docs/estacionamento.md).
-- **Instalador para Windows e monitor:** `installeruild.ps1` gera um setup que instala o SQL Server Express, cria o banco
+- **Instalador para Windows e monitor:** `Gerar instalador.bat` (raiz) gera uma versão nova: um setup que instala o SQL Server Express, cria o banco
   e o dono, registra a API como serviço do Windows, faz backup diário e deixa um monitor (`/monitor`: CPU, memória,
   requisições, banco, backup e erros) e um ícone na bandeja. Ver [`docs/instalador.md`](docs/instalador.md).
 - **App web na mesma API:** com `Web:Path` apontando para o build web do app, a API serve o site na raiz.

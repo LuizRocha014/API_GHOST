@@ -53,7 +53,10 @@ if ($CompilarApps) {
     $env:TEMP = $tmp; $env:TMP = $tmp; $env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=$tmp -Djava.io.tmpdir=$tmp"
     foreach ($target in 'web', 'windows', 'apk') {
       Write-Host "> Flutter build $target..."
-      & fvm flutter build $target --release
+      # O app sai com a mesma versão do instalador (1.2.3 -> número 10203 no Android).
+      $parts = ($Versao -split '\.') + @('0', '0', '0')
+      $number = [int]$parts[0] * 10000 + [int]$parts[1] * 100 + [int]$parts[2]
+      & fvm flutter build $target --release --build-name=$Versao --build-number=$number
       if ($LASTEXITCODE -ne 0) { throw "flutter build $target falhou." }
     }
   }

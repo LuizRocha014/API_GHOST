@@ -9,22 +9,52 @@ Um único `AgendaEstetica-Setup-<versão>.exe` deixa o computador da estética p
 
 Para atualizar, rode o instalador da versão nova.
 
-## Gerar o instalador
+## Gerar uma versão nova (ferramenta)
+
+Dê dois cliques em **`Gerar instalador.bat`** (raiz do repositório). Ele chama o `installer/gerar-versao.ps1`, que faz
+estas etapas:
+
+1. **Confere as ferramentas:**
+   - .NET SDK 10, git e Flutter (FVM);
+   - Inno Setup 6 (se faltar, oferece instalar pelo winget);
+   - o repositório do app ao lado (`..genda_estetica`);
+   - avisa se há mudanças não commitadas.
+2. **Pergunta o tipo de versão:**
+   - **correção**: 1.0.0 → 1.0.1;
+   - **novidade**: → 1.1.0;
+   - **grande**: → 2.0.0;
+   - **manter**: gera a mesma de novo.
+
+   O número novo vai para o `<Version>` do `Api.csproj` e do `Tray.csproj`.
+3. **Compila tudo e gera o setup** pelo `installer/build.ps1`:
+   - apps Flutter web, Windows e APK, com a mesma versão (`--build-name` e, no Android, o número `1.2.3` → `10203`);
+   - API self-contained e ícone da bandeja;
+   - ícone do setup e o setup pelo Inno Setup.
+4. **Monta `installer/out/AgendaEstetica-<versão>/`** com:
+   - o setup;
+   - o `Como usar.txt`;
+   - o `NOVIDADES.txt`: commits da API e do app desde a tag `instalador-v*` anterior;
+   - opcionalmente, o `SQLEXPR_x64_ENU.exe`, para instalar sem internet (baixado uma vez, com a assinatura conferida).
+5. **Opcional:**
+   - copia para `Área de trabalho\Agenda da Estetica\Versões`;
+   - commit `Instalador <versão>` e tag `instalador-v<versão>`, só local. Publique com `git push --follow-tags`.
+
+O log da execução fica em `installer/out/gerar-versao-<versão>.log`.
+
+Sem perguntas (agendamento, CI):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File installer\build.ps1                  # usa os builds do app que já existem
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -CompilarApps    # gera web, Windows e APK antes (Flutter)
+powershell -ExecutionPolicy Bypass -File installer\gerar-versao.ps1 -Tipo correcao -Apps -Commit -NaoPerguntar
+# -Tipo correcao|novidade|grande|mesma  -Apps (compila o Flutter)  -Sql (mídia offline)  -AreaDeTrabalho  -Commit
 ```
 
-O `build.ps1` faz tudo:
+Só o build, sem mexer na versão: `installeruild.ps1 [-CompilarApps] [-Versao 1.2.3]`.
 
-1. Publica a API em `win-x64` com o .NET dentro, então o computador da estética não instala o .NET.
-2. Publica o ícone da bandeja (`src/Tray`, um `.exe` só).
-3. Copia do repositório `agenda_estetica` o app web (servido pela API), o app do Windows e o APK.
-4. Desenha o `agenda.ico` e chama o Inno Setup 6.
+### Prévia das telas (manual)
 
-A versão sai do `<Version>` do `src/Api/Api.csproj` ou do `-Versao`. O resultado fica em `installer/out/`, que é
-ignorado pelo git.
+`ISCC /DPrevia /DStage=installer\out\stage installer\AgendaEstetica.iss` gera o `AgendaEstetica-Previa.exe`. Ele mostra
+as mesmas telas sem pedir administrador e sem instalar nada; serve para fotografar as telas do manual. O ícone da bandeja
+salva as quatro cores e o menu em PNG com `AgendaMonitor.exe --captura <pasta>`.
 
 ## O que o assistente pergunta
 
@@ -33,7 +63,8 @@ ignorado pelo git.
 | Componentes | Servidor (obrigatório), ícone da bandeja, app do Windows, APK do celular |
 | Tarefas | Liberar a porta no firewall, ícone ao entrar no Windows, atalhos na área de trabalho |
 | Banco de dados | SQL Server Express deste computador (instala se não houver) ou outro SQL Server (servidor, banco, login SQL opcional) |
-| Sua estética | Nome, filial, nome e login do dono, senha (mesma regra da API: 8+ caracteres, letras e números) |
+| Sua estética | Nome da estética e da filial |
+| Login do dono | Nome, login e senha (mesma regra da API: 8+ caracteres, letras e números) |
 | Rede | Porta (padrão 5000; o instalador avisa se já está em uso) |
 | Backup | Pasta, segunda cópia (HD externo ou nuvem), hora e por quantos dias guardar |
 

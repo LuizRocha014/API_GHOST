@@ -22,19 +22,31 @@ AppPublisher=Agenda da Estética
 DefaultDirName={autopf}\Agenda da Estetica
 DefaultGroupName=Agenda da Estética
 DisableProgramGroupPage=yes
+#ifdef Previa
+; Prévia (só para os prints do manual): as mesmas telas, sem administrador e sem instalar nada.
+PrivilegesRequired=lowest
+Uninstallable=no
+DirExistsWarning=no
+UsePreviousAppDir=no
+#else
 PrivilegesRequired=admin
+#endif
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=out
+#ifdef Previa
+OutputBaseFilename=AgendaEstetica-Previa
+#else
 OutputBaseFilename=AgendaEstetica-Setup-{#AppVersion}
+#endif
 SetupIconFile={#Stage}\agenda.ico
 UninstallDisplayIcon={app}\agenda.ico
 UninstallDisplayName=Agenda da Estética (servidor)
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-WizardSizePercent=110
+WizardSizePercent=120
 CloseApplications=no
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription=Instalador da Agenda da Estética
@@ -58,6 +70,10 @@ Name: "firewall"; Description: "Liberar a porta no firewall do Windows (celulare
 Name: "inicio"; Description: "Abrir o ícone de monitoramento ao entrar no Windows"; Components: bandeja
 Name: "atalhos"; Description: "Criar atalhos na área de trabalho"
 
+#ifdef Previa
+[Files]
+Source: "Como usar.txt"; DestDir: "{tmp}"; Flags: ignoreversion
+#else
 [Files]
 Source: "{#Stage}\api\*"; DestDir: "{app}\api"; Components: api; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\bandeja\*"; DestDir: "{app}\bandeja"; Components: bandeja; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -67,12 +83,15 @@ Source: "{#Stage}\agenda.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "Como usar.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 
+#endif
+
 [UninstallDelete]
 Type: files; Name: "{app}pippsettings.Production.json"
 
 [Dirs]
 Name: "{commonappdata}\AgendaEstetica"
 
+#ifndef Previa
 [Icons]
 Name: "{group}\Monitor do servidor"; Filename: "http://localhost:{code:Port}/monitor"; IconFilename: "{app}\agenda.ico"
 Name: "{group}\Agenda da Estética (navegador)"; Filename: "http://localhost:{code:Port}/"; IconFilename: "{app}\agenda.ico"
@@ -95,10 +114,13 @@ Root: HKLM; Subkey: "SOFTWARE\AgendaEstetica"; ValueType: string; ValueName: "Ba
 Root: HKLM; Subkey: "SOFTWARE\AgendaEstetica"; ValueType: string; ValueName: "PastaBackup"; ValueData: "{code:BackupFolder}"
 Root: HKLM; Subkey: "SOFTWARE\AgendaEstetica"; ValueType: string; ValueName: "Versao"; ValueData: "{#AppVersion}"
 
+#endif
+
 [Run]
 Filename: "{app}\bandeja\AgendaMonitor.exe"; Description: "Abrir o ícone de monitoramento"; Components: bandeja; Flags: nowait postinstall runasoriginaluser skipifsilent
 Filename: "http://localhost:{code:Port}/monitor"; Description: "Abrir o monitor do servidor"; Flags: shellexec nowait postinstall runasoriginaluser skipifsilent
 Filename: "{app}\app\agenda_estetica.exe"; Description: "Abrir o app da agenda"; Components: app; Flags: nowait postinstall runasoriginaluser skipifsilent unchecked
+
 
 [Code]
 const
@@ -109,6 +131,7 @@ var
   DbPage: TInputOptionWizardPage;
   DbDetailPage: TInputQueryWizardPage;
   CompanyPage: TInputQueryWizardPage;
+  OwnerPage: TInputQueryWizardPage;
   NetworkPage: TInputQueryWizardPage;
   BackupPage: TInputQueryWizardPage;
   Progress: TOutputProgressWizardPage;
@@ -248,22 +271,26 @@ begin
   DbDetailPage.Values[3] := ExpandConstant('{param:SENHASQL|}');
 
   CompanyPage := CreateInputQueryPage(DbDetailPage.ID, 'Sua estética',
-    'Dados da empresa e o login do dono',
-    'O dono entra no app com este login e senha e cadastra a equipe depois (Ajustes > Equipe).');
+    'Nome da empresa e da unidade',
+    'Aparecem no app e nas mensagens do WhatsApp. Outras filiais dá para criar depois, no app.');
   CompanyPage.Add('Nome da estética:', False);
   CompanyPage.Add('Nome da filial (unidade):', False);
-  CompanyPage.Add('Seu nome:', False);
-  CompanyPage.Add('Login do dono (sem espaços):', False);
-  CompanyPage.Add('Senha (8 ou mais, com letras e números):', True);
-  CompanyPage.Add('Repita a senha:', True);
+
+  OwnerPage := CreateInputQueryPage(CompanyPage.ID, 'Login do dono',
+    'Quem administra a agenda',
+    'O dono entra no app com este login e senha e cadastra a equipe depois (Ajustes > Equipe).');
+  OwnerPage.Add('Seu nome:', False);
+  OwnerPage.Add('Login (sem espaços):', False);
+  OwnerPage.Add('Senha (8 ou mais, com letras e números):', True);
+  OwnerPage.Add('Repita a senha:', True);
   CompanyPage.Values[0] := ExpandConstant('{param:EMPRESA|}');
   CompanyPage.Values[1] := ExpandConstant('{param:FILIAL|Matriz}');
-  CompanyPage.Values[2] := ExpandConstant('{param:NOME|}');
-  CompanyPage.Values[3] := ExpandConstant('{param:LOGIN|dono}');
-  CompanyPage.Values[4] := ExpandConstant('{param:SENHA|}');
-  CompanyPage.Values[5] := ExpandConstant('{param:SENHA|}');
+  OwnerPage.Values[0] := ExpandConstant('{param:NOME|}');
+  OwnerPage.Values[1] := ExpandConstant('{param:LOGIN|dono}');
+  OwnerPage.Values[2] := ExpandConstant('{param:SENHA|}');
+  OwnerPage.Values[3] := ExpandConstant('{param:SENHA|}');
 
-  NetworkPage := CreateInputQueryPage(CompanyPage.ID, 'Rede',
+  NetworkPage := CreateInputQueryPage(OwnerPage.ID, 'Rede',
     'Em que porta a agenda vai responder?',
     'Os celulares, o app do computador e as câmeras usam o endereço deste computador com esta porta ' +
     '(ex.: http://192.168.0.10:5000). Mude só se outro programa já usa a porta.');
@@ -299,7 +326,7 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
   { Atualização: banco, empresa e rede já estão configurados. }
-  if Upgrade and ((PageID = DbPage.ID) or (PageID = DbDetailPage.ID) or (PageID = CompanyPage.ID) or
+  if Upgrade and ((PageID = DbPage.ID) or (PageID = DbDetailPage.ID) or (PageID = CompanyPage.ID) or (PageID = OwnerPage.ID) or
     (PageID = NetworkPage.ID) or (PageID = BackupPage.ID)) then Result := True
   else if PageID = DbDetailPage.ID then Result := not DbPage.Values[1];
 end;
@@ -336,6 +363,10 @@ function PortInUse(P: String): Boolean;
 var
   Code: Integer;
 begin
+#ifdef Previa
+  Result := False;
+  Exit;
+#endif
   Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -Command "if (Get-NetTCPConnection -LocalPort ' + P + ' -State Listen -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }"',
     '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 1);
@@ -347,6 +378,9 @@ var
   P, Days: Integer;
 begin
   Result := True;
+#ifdef Previa
+  if CurPageID = wpSelectDir then WizardForm.DirEdit.Text := ExpandConstant('{localappdata}\Temp\AgendaEstetica-Previa');
+#endif
   if CurPageID = DbDetailPage.ID then
   begin
     if Trim(DbDetailPage.Values[0]) = '' then begin MsgBox('Informe o servidor do SQL Server.', mbError, MB_OK); Result := False; end
@@ -354,15 +388,18 @@ begin
   end
   else if CurPageID = CompanyPage.ID then
   begin
-    Login := Lowercase(Trim(CompanyPage.Values[3]));
-    Pwd := CompanyPage.Values[4];
     if Trim(CompanyPage.Values[0]) = '' then begin MsgBox('Informe o nome da estética.', mbError, MB_OK); Result := False; end
-    else if Trim(CompanyPage.Values[1]) = '' then begin MsgBox('Informe o nome da filial.', mbError, MB_OK); Result := False; end
-    else if not ValidLogin(Login) then begin MsgBox('O login precisa ter 3 ou mais letras minúsculas, números, ponto, hífen ou sublinhado, sem espaços.', mbError, MB_OK); Result := False; end
+    else if Trim(CompanyPage.Values[1]) = '' then begin MsgBox('Informe o nome da filial.', mbError, MB_OK); Result := False; end;
+  end
+  else if CurPageID = OwnerPage.ID then
+  begin
+    Login := Lowercase(Trim(OwnerPage.Values[1]));
+    Pwd := OwnerPage.Values[2];
+    if not ValidLogin(Login) then begin MsgBox('O login precisa ter 3 ou mais letras minúsculas, números, ponto, hífen ou sublinhado, sem espaços.', mbError, MB_OK); Result := False; end
     else if Length(Pwd) < 8 then begin MsgBox('A senha precisa ter pelo menos 8 caracteres.', mbError, MB_OK); Result := False; end
     else if not HasLetterAndDigit(Pwd) then begin MsgBox('Use letras e números na senha.', mbError, MB_OK); Result := False; end
     else if Lowercase(Pwd) = Login then begin MsgBox('A senha não pode ser igual ao login.', mbError, MB_OK); Result := False; end
-    else if Pwd <> CompanyPage.Values[5] then begin MsgBox('As duas senhas não são iguais.', mbError, MB_OK); Result := False; end;
+    else if Pwd <> OwnerPage.Values[3] then begin MsgBox('As duas senhas não são iguais.', mbError, MB_OK); Result := False; end;
   end
   else if CurPageID = NetworkPage.ID then
   begin
@@ -387,6 +424,9 @@ end;
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo,
   MemoGroupInfo, MemoTasksInfo: String): String;
 begin
+#ifdef Previa
+  MemoDirInfo := 'Local de destino:' + NewLine + Space + 'C:\Program Files\Agenda da Estetica';
+#endif
   Result := MemoDirInfo + NewLine + NewLine + MemoComponentsInfo + NewLine + NewLine + MemoTasksInfo;
   if Upgrade then
     Result := Result + NewLine + NewLine + 'Atualização: a configuração, o banco e os usuários são mantidos.'
@@ -401,7 +441,7 @@ begin
     else Result := Result + DbServer('');
     Result := Result + ', banco ' + DbName('') + NewLine + NewLine +
       'Estética: ' + CompanyPage.Values[0] + ' — ' + CompanyPage.Values[1] + NewLine +
-      'Login do dono: ' + Lowercase(Trim(CompanyPage.Values[3])) + NewLine +
+      'Login do dono: ' + Lowercase(Trim(OwnerPage.Values[1])) + NewLine +
       'Endereço: http://localhost:' + Port('') + NewLine +
       'Backup: todo dia às ' + BackupPage.Values[2] + ' em ' + BackupFolder('');
     if Trim(BackupPage.Values[1]) <> '' then Result := Result + ' (cópia em ' + Trim(BackupPage.Values[1]) + ')';
@@ -414,8 +454,8 @@ begin
   Result := '';
   if Upgrade then Exit;
   if Trim(CompanyPage.Values[0]) = '' then Result := 'Falta /EMPRESA="Nome da estética".'
-  else if not ValidLogin(Lowercase(Trim(CompanyPage.Values[3]))) then Result := 'O /LOGIN precisa ter 3 ou mais letras minúsculas ou números.'
-  else if (Length(CompanyPage.Values[4]) < 8) or not HasLetterAndDigit(CompanyPage.Values[4]) then
+  else if not ValidLogin(Lowercase(Trim(OwnerPage.Values[1]))) then Result := 'O /LOGIN precisa ter 3 ou mais letras minúsculas ou números.'
+  else if (Length(OwnerPage.Values[2]) < 8) or not HasLetterAndDigit(OwnerPage.Values[2]) then
     Result := 'A /SENHA precisa ter 8 ou mais caracteres, com letras e números.'
   else if (StrToIntDef(Port(''), 0) < 1024) or (StrToIntDef(Port(''), 0) > 65535) then Result := '/PORTA inválida.'
   else if PortInUse(Port('')) then Result := 'A porta ' + Port('') + ' já está em uso (use /PORTA=...).';
@@ -428,6 +468,9 @@ var
   Media: String;
 begin
   Result := '';
+#ifdef Previa
+  Exit;
+#endif
   if WizardSilent then
   begin
     Result := SilentProblem;
@@ -460,6 +503,9 @@ var
   F, Params: String;
 begin
   if CurStep <> ssPostInstall then Exit;
+#ifdef Previa
+  Exit;
+#endif
   F := ExpandConstant('{tmp}\respostas.json');
   SetArrayLength(Answers, 1);
   Answers[0] := '{' +
@@ -467,8 +513,8 @@ begin
     Prop('usuarioSql', Trim(DbDetailPage.Values[2])) + ', ' + Prop('senhaSql', DbDetailPage.Values[3]) + ', ' +
     Prop('contaServico', 'NT SERVICE\' + ServiceName) + ', ' +
     Prop('empresa', Trim(CompanyPage.Values[0])) + ', ' + Prop('filial', Trim(CompanyPage.Values[1])) + ', ' +
-    Prop('nomeDono', Trim(CompanyPage.Values[2])) + ', ' + Prop('login', Lowercase(Trim(CompanyPage.Values[3]))) + ', ' +
-    Prop('senha', CompanyPage.Values[4]) + ', ' +
+    Prop('nomeDono', Trim(OwnerPage.Values[0])) + ', ' + Prop('login', Lowercase(Trim(OwnerPage.Values[1]))) + ', ' +
+    Prop('senha', OwnerPage.Values[2]) + ', ' +
     '"porta": ' + Port('') + ', ' + Prop('pastaDados', DefaultData) + ', ' +
     Prop('backupPasta', BackupFolder('')) + ', ' + Prop('backupCopia', Trim(BackupPage.Values[1])) + ', ' +
     '"backupDias": ' + IntToStr(StrToIntDef(Trim(BackupPage.Values[3]), 14)) + ', ' + Prop('backupHora', Trim(BackupPage.Values[2])) +
@@ -490,19 +536,25 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+#ifdef Previa
+  { Prévia: mostra o caminho de verdade, mas "instala" numa pasta temporária. }
+  if CurPageID = wpSelectDir then WizardForm.DirEdit.Text := 'C:\Program Files\Agenda da Estetica';
+#endif
   if (CurPageID = wpFinished) then
   begin
     if InstallError = '' then
       WizardForm.FinishedLabel.Caption :=
-        'A Agenda da Estética está instalada e já está rodando como serviço do Windows (liga sozinha com o computador).' + #13#10#13#10 +
-        'Neste computador: http://localhost:' + Port('') + #13#10 +
-        'Monitor do servidor: http://localhost:' + Port('') + '/monitor' + #13#10#13#10 +
-        'No celular, use o endereço deste computador na rede com a porta ' + Port('') +
-        ' (o ícone perto do relógio mostra: botão direito > Endereços para o celular).'
+        'A Agenda está rodando como serviço do Windows (liga sozinha com o computador).' + #13#10#13#10 +
+        'Agenda: http://localhost:' + Port('') + #13#10 +
+        'Monitor: http://localhost:' + Port('') + '/monitor' + #13#10#13#10 +
+        'No celular: ícone perto do relógio > Endereços para o celular.'
     else
       WizardForm.FinishedLabel.Caption :=
         'Os arquivos foram instalados, mas a configuração não terminou:' + #13#10#13#10 + InstallError + #13#10 +
         'Rode o instalador de novo depois de corrigir.';
+    { O texto mudou de tamanho: as caixas de "abrir agora" vão para baixo dele. }
+    WizardForm.FinishedLabel.AdjustHeight;
+    WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(12);
   end;
 end;
 

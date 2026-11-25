@@ -22,6 +22,12 @@ internal static class Program
         using var mutex = new Mutex(true, @"Local\AgendaEstetica.Monitor", out var first);
         if (!first) return;
         ApplicationConfiguration.Initialize();
+        var capture = Array.IndexOf(args, "--captura");
+        if (capture >= 0)
+        {
+            TrayContext.Capture(args.ElementAtOrDefault(capture + 1) ?? ".");
+            return;
+        }
         Application.Run(new TrayContext(args));
     }
 }
@@ -42,6 +48,7 @@ internal sealed class TrayContext : ApplicationContext
     private int _downCount;
     private IntPtr _hIcon;
     private bool _busy;
+    private bool _captureMode;
 
     public TrayContext(string[] args)
     {
@@ -88,6 +95,34 @@ internal sealed class TrayContext : ApplicationContext
         _ = CheckAsync();
     }
 
+    /// <summary>Para o manual: salva as cores do ícone e o menu (como fica com a API no ar) em PNG e sai.</summary>
+    internal static void Capture(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        foreach (var (state, name) in new[] { (State.Ok, "verde"), (State.Warning, "amarelo"), (State.Down, "vermelho"), (State.Stopped, "cinza") })
+        {
+            using var b = Draw(state, 64);
+            b.Save(Path.Combine(folder, $"icone-{name}.png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        using var ctx = new TrayContext([]);
+        ctx._icon.Visible = false;
+        ctx._captureMode = true;
+        ctx._backup.Enabled = true;
+        ctx._timer.Stop();
+        ctx._header.Text = "Agenda da Estética: no ar · CPU 2% · 180 MB · 3 aparelho(s)";
+        ctx._start.Visible = false;
+        ctx._stop.Visible = true;
+        ctx._restart.Visible = true;
+        ctx._app.Visible = true;
+        var menu = ctx._icon.ContextMenuStrip!;
+        menu.Show(new Point(-4000, -4000));
+        Application.DoEvents();
+        using var shot = new Bitmap(menu.Width, menu.Height);
+        menu.DrawToBitmap(shot, new Rectangle(0, 0, menu.Width, menu.Height));
+        menu.Close();
+        shot.Save(Path.Combine(folder, "menu.png"), System.Drawing.Imaging.ImageFormat.Png);
+    }
+
     private static string? Arg(string[] args, string name)
     {
         var i = Array.IndexOf(args, name);
@@ -127,6 +162,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void UpdateServiceItems()
     {
+        if (_captureMode) return;
         var st = ServiceStatus();
         var installed = st is not null;
         _start.Visible = installed && st == ServiceControllerStatus.Stopped;
@@ -283,7 +319,8 @@ internal sealed class TrayContext : ApplicationContext
         Open(folder);
     }
 
-    private void SetIcon(State state)
+    /// <summary>O ícone (quadrado laranja com "A" e a bolinha da situação) no tamanho pedido.</summary>
+    internal static Bitmap Draw(State state, int px = 32)
     {
         var dot = state switch
         {
@@ -293,23 +330,28 @@ internal sealed class TrayContext : ApplicationContext
             State.Stopped => Color.FromArgb(140, 146, 156),
             _ => Color.FromArgb(90, 162, 240),
         };
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using var path = Rounded(new Rectangle(1, 1, 28, 28), 7);
-            using var bg = new SolidBrush(Color.FromArgb(240, 138, 60));
-            g.FillPath(bg, path);
-            using var font = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var ink = new SolidBrush(Color.FromArgb(20, 20, 20));
-            var size = g.MeasureString("A", font);
-            g.DrawString("A", font, ink, (30 - size.Width) / 2 + 0.5f, (30 - size.Height) / 2);
-            using var ring = new SolidBrush(Color.FromArgb(24, 24, 24));
-            g.FillEllipse(ring, 17, 17, 15, 15);
-            using var d = new SolidBrush(dot);
-            g.FillEllipse(d, 19, 19, 11, 11);
-        }
+        var bmp = new Bitmap(px, px);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.ScaleTransform(px / 32f, px / 32f);
+        using var path = Rounded(new Rectangle(1, 1, 28, 28), 7);
+        using var bg = new SolidBrush(Color.FromArgb(240, 138, 60));
+        g.FillPath(bg, path);
+        using var font = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var ink = new SolidBrush(Color.FromArgb(20, 20, 20));
+        var size = g.MeasureString("A", font);
+        g.DrawString("A", font, ink, (30 - size.Width) / 2 + 0.5f, (30 - size.Height) / 2);
+        using var ring = new SolidBrush(Color.FromArgb(24, 24, 24));
+        g.FillEllipse(ring, 17, 17, 15, 15);
+        using var d = new SolidBrush(dot);
+        g.FillEllipse(d, 19, 19, 11, 11);
+        return bmp;
+    }
+
+    private void SetIcon(State state)
+    {
+        using var bmp = Draw(state);
         var h = bmp.GetHicon();
         var old = _icon.Icon;
         _icon.Icon = Icon.FromHandle(h);
