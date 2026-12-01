@@ -68,10 +68,19 @@ try {
   # Se cair: religa em 5 s, 15 s e 60 s; a contagem zera depois de um dia.
   & sc.exe failure $service reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
   & sc.exe failureflag $service 1 | Out-Null
+  # Quem usa o computador (usuário conectado) pode ligar, desligar e reiniciar pelo painel, sem pedir administrador.
+  $sd = (& sc.exe sdshow $service | Where-Object { $_ -match '^D:' } | Select-Object -First 1)
+  if ($sd) {
+    $sd = ($sd -replace '\(A;;[A-Z]+;;;IU\)', '') -replace '^D:', 'D:(A;;CCLCSWRPWPDTLOCRRC;;;IU)'
+    & sc.exe sdset $service $sd | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Não consegui liberar o painel para ligar e desligar (sc sdset $LASTEXITCODE)." }
+  }
 
   # ---------- 2. Pastas e permissões ----------
   Grant $data $account 'M'
   Grant (Join-Path $data 'logs') $account 'M'
+  # O painel (usuário comum) lê o histórico de liga/desliga e os logs.
+  Grant (Join-Path $data 'logs') '*S-1-5-32-545' 'RX'
   Grant $backups $account 'M'
   # O SQL Server (na mesma máquina) é quem grava o .bak.
   $server = [string]$a.servidor

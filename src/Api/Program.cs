@@ -49,6 +49,9 @@ builder.Services.AddSingleton<SystemSampler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemSampler>());
 builder.Services.AddSingleton<BackupService>();
 builder.Services.AddHostedService<BackupWorker>();
+// Histórico de quando a API ligou, desligou ou caiu (lido pelo painel do Windows).
+builder.Services.AddSingleton<ServiceHistory>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ServiceHistory>());
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 

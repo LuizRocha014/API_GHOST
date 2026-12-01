@@ -123,9 +123,9 @@ Start-Transcript -Path $log -Force | Out-Null
 $started = Get-Date
 try {
   foreach ($p in $csprojs) {
-    $text = Get-Content $p -Raw
+    $text = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)
     $new = [regex]::Replace($text, '<Version>[^<]+</Version>', "<Version>$version</Version>", 1)
-    if ($new -ne $text) { [IO.File]::WriteAllText($p, $new, (New-Object Text.UTF8Encoding($true))) }
+    if ($new -ne $text) { [IO.File]::WriteAllText($p, $new, (New-Object Text.UTF8Encoding(([IO.File]::ReadAllBytes($p)[0] -eq 0xEF)))) }
   }
   Ok 'Versão gravada no Api.csproj e no Tray.csproj'
 

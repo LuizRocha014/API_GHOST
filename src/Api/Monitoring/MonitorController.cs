@@ -26,7 +26,7 @@ namespace Api.Monitoring;
 [AllowAnonymous]
 [Route("api/monitor")]
 public sealed class MonitorController(
-    SystemSampler sampler, RequestMetrics requests, LogSink logs, BackupService backup, HealthProbe health,
+    SystemSampler sampler, RequestMetrics requests, LogSink logs, BackupService backup, HealthProbe health, ServiceHistory history,
     IConfiguration configuration, IWebHostEnvironment env, IServiceScopeFactory scopes) : ControllerBase
 {
     private static readonly SemaphoreSlim DbInfoGate = new(1, 1);
@@ -150,6 +150,14 @@ public sealed class MonitorController(
             },
             logs = new { avisos = logs.Warnings, erros = logs.Errors, pasta = logs.Folder, recentes = logs.Recent().Take(40) },
         });
+    }
+
+    /// <summary>Quando a API ligou, desligou ou caiu (mais recente primeiro).</summary>
+    [HttpGet("historico")]
+    public IActionResult History([FromQuery] int max = 100)
+    {
+        if (Denied() is { } denied) return denied;
+        return Ok(history.Read(Math.Clamp(max, 1, 2000)).Select(e => new { quando = e.At, evento = e.Event, detalhe = e.Detail }));
     }
 
     [HttpGet("logs")]

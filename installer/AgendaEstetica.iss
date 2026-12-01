@@ -86,14 +86,15 @@ Source: "Como usar.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 #endif
 
 [UninstallDelete]
-Type: files; Name: "{app}pippsettings.Production.json"
+Type: files; Name: "{app}\api\appsettings.Production.json"
 
 [Dirs]
 Name: "{commonappdata}\AgendaEstetica"
 
 #ifndef Previa
 [Icons]
-Name: "{group}\Monitor do servidor"; Filename: "http://localhost:{code:Port}/monitor"; IconFilename: "{app}\agenda.ico"
+Name: "{group}\Painel do servidor"; Filename: "{app}\bandeja\AgendaMonitor.exe"; Parameters: "--painel"; Components: bandeja
+Name: "{group}\Monitor do servidor (navegador)"; Filename: "http://localhost:{code:Port}/monitor"; IconFilename: "{app}\agenda.ico"
 Name: "{group}\Agenda da Estética (navegador)"; Filename: "http://localhost:{code:Port}/"; IconFilename: "{app}\agenda.ico"
 Name: "{group}\Agenda da Estética"; Filename: "{app}\app\agenda_estetica.exe"; WorkingDir: "{app}\app"; Components: app
 Name: "{group}\Ícone de monitoramento"; Filename: "{app}\bandeja\AgendaMonitor.exe"; Components: bandeja
@@ -103,7 +104,7 @@ Name: "{group}\Como usar"; Filename: "{app}\Como usar.txt"
 Name: "{group}\Desinstalar"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Agenda da Estética"; Filename: "{app}\app\agenda_estetica.exe"; WorkingDir: "{app}\app"; Components: app; Tasks: atalhos
 Name: "{autodesktop}\Agenda da Estética (navegador)"; Filename: "http://localhost:{code:Port}/"; IconFilename: "{app}\agenda.ico"; Tasks: atalhos
-Name: "{autodesktop}\Monitor do servidor"; Filename: "http://localhost:{code:Port}/monitor"; IconFilename: "{app}\agenda.ico"; Tasks: atalhos
+Name: "{autodesktop}\Painel do servidor"; Filename: "{app}\bandeja\AgendaMonitor.exe"; Parameters: "--painel"; Components: bandeja; Tasks: atalhos
 Name: "{commonstartup}\Agenda da Estética - monitor"; Filename: "{app}\bandeja\AgendaMonitor.exe"; Components: bandeja; Tasks: inicio
 
 [Registry]
@@ -117,8 +118,8 @@ Root: HKLM; Subkey: "SOFTWARE\AgendaEstetica"; ValueType: string; ValueName: "Ve
 #endif
 
 [Run]
-Filename: "{app}\bandeja\AgendaMonitor.exe"; Description: "Abrir o ícone de monitoramento"; Components: bandeja; Flags: nowait postinstall runasoriginaluser skipifsilent
-Filename: "http://localhost:{code:Port}/monitor"; Description: "Abrir o monitor do servidor"; Flags: shellexec nowait postinstall runasoriginaluser skipifsilent
+Filename: "{app}\bandeja\AgendaMonitor.exe"; Parameters: "--painel"; Description: "Abrir o painel do servidor (ligada/desligada)"; Components: bandeja; Flags: nowait postinstall runasoriginaluser skipifsilent
+Filename: "http://localhost:{code:Port}/monitor"; Description: "Abrir o monitor completo no navegador"; Flags: shellexec nowait postinstall runasoriginaluser skipifsilent unchecked
 Filename: "{app}\app\agenda_estetica.exe"; Description: "Abrir o app da agenda"; Components: app; Flags: nowait postinstall runasoriginaluser skipifsilent unchecked
 
 
@@ -135,6 +136,7 @@ var
   NetworkPage: TInputQueryWizardPage;
   BackupPage: TInputQueryWizardPage;
   Progress: TOutputProgressWizardPage;
+  LiveLog: TNewMemo;
   Upgrade: Boolean;
   InstallError: String;
   DeleteDatabase: Boolean;
@@ -193,16 +195,71 @@ end;
 
 { Roda um script do PowerShell sem travar a tela: o script grava OK ou o erro num arquivo e a página de progresso
   continua respondendo enquanto espera. Devolve vazio (deu certo) ou a mensagem de erro. }
-function RunScript(Script, Params, Title, Msg: String; Minutes: Integer): String;
+function GetTickCount: Cardinal; external 'GetTickCount@kernel32.dll stdcall';
+
+{ Últimas linhas de um log (lido mesmo com o script escrevendo nele), cortadas para caber na tela. }
+function TailOf(FileName: String; Count, Width: Integer): String;
+var
+  Lines: TArrayOfString;
+  I, First: Integer;
+  L: String;
+begin
+  Result := '';
+  if not FileExists(FileName) then Exit;
+  if not LoadStringsFromLockedFile(FileName, Lines) then Exit;
+  First := GetArrayLength(Lines) - Count;
+  if First < 0 then First := 0;
+  for I := First to GetArrayLength(Lines) - 1 do
+  begin
+    L := Trim(Lines[I]);
+    if L = '' then Continue;
+    if Length(L) > Width then L := Copy(L, 1, Width) + '…';
+    Result := Result + L + #13#10;
+  end;
+end;
+
+{ Mostra na tela os logs que o script está escrevendo (LogFiles separados por "|"). }
+procedure ShowLiveLog(LogFiles: String);
+var
+  Text, Rest, F, T: String;
+  P: Integer;
+begin
+  Text := '';
+  Rest := LogFiles;
+  while Rest <> '' do
+  begin
+    P := Pos('|', Rest);
+    if P > 0 then begin F := Copy(Rest, 1, P - 1); Rest := Copy(Rest, P + 1, Length(Rest)); end
+    else begin F := Rest; Rest := ''; end;
+    if Text = '' then T := TailOf(F, 14, 150) else T := TailOf(F, 6, 150);
+    if T <> '' then
+    begin
+      if Text <> '' then Text := Text + '--- andamento detalhado (' + ExtractFileName(F) + ') ---' + #13#10;
+      Text := Text + T;
+    end;
+  end;
+  if Text = '' then Text := 'Aguardando o primeiro registro do log...';
+  if LiveLog.Text <> Text then
+  begin
+    LiveLog.Text := Text;
+    LiveLog.SelStart := Length(Text);
+  end;
+end;
+
+function RunScript(Script, Params, Title, Msg, LogFiles: String; Minutes: Integer): String;
 var
   ResultFile: String;
   Lines: TArrayOfString;
   Code, Waited: Integer;
+  Started: Cardinal;
+  Secs: Integer;
 begin
   ResultFile := ExpandConstant('{tmp}\resultado-' + IntToStr(Random(1000000)) + '.txt');
   DeleteFile(ResultFile);
   Progress.SetText(Title, Msg);
+  LiveLog.Text := '';
   Progress.Show;
+  Started := GetTickCount;
   try
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" ' + Params + ' -Resultado "' + ResultFile + '"',
@@ -217,12 +274,20 @@ begin
       Sleep(250);
       Waited := Waited + 250;
       Progress.SetProgress((Waited div 250) mod 100, 100);
+      if Waited mod 1000 = 0 then
+      begin
+        Secs := (GetTickCount - Started) div 1000;
+        Progress.SetText(Title, Msg + '   Tempo: ' + IntToStr(Secs div 60) + ' min ' + Format('%.2d', [Secs mod 60]) + ' s');
+        ShowLiveLog(LogFiles);
+      end;
       if Waited > Minutes * 60000 then
       begin
         Result := 'Demorou mais que ' + IntToStr(Minutes) + ' minutos.';
         Exit;
       end;
     end;
+    ShowLiveLog(LogFiles);
+    Log('Log do passo "' + Title + '":' + #13#10 + TailOf(Copy(LogFiles + '|', 1, Pos('|', LogFiles + '|') - 1), 40, 400));
     Sleep(500);
     if LoadStringsFromFile(ResultFile, Lines) and (GetArrayLength(Lines) > 0) then
     begin
@@ -281,7 +346,7 @@ begin
     'O dono entra no app com este login e senha e cadastra a equipe depois (Ajustes > Equipe).');
   OwnerPage.Add('Seu nome:', False);
   OwnerPage.Add('Login (sem espaços):', False);
-  OwnerPage.Add('Senha (8 ou mais, com letras e números):', True);
+  OwnerPage.Add('Senha:', True);
   OwnerPage.Add('Repita a senha:', True);
   CompanyPage.Values[0] := ExpandConstant('{param:EMPRESA|}');
   CompanyPage.Values[1] := ExpandConstant('{param:FILIAL|Matriz}');
@@ -320,6 +385,17 @@ begin
   end;
 
   Progress := CreateOutputProgressPage('Instalando', '');
+  LiveLog := TNewMemo.Create(Progress);
+  LiveLog.Parent := Progress.Surface;
+  LiveLog.Left := 0;
+  LiveLog.Top := Progress.ProgressBar.Top + Progress.ProgressBar.Height + ScaleY(12);
+  LiveLog.Width := Progress.SurfaceWidth;
+  LiveLog.Height := Progress.SurfaceHeight - LiveLog.Top;
+  LiveLog.ReadOnly := True;
+  LiveLog.ScrollBars := ssVertical;
+  LiveLog.WordWrap := False;
+  LiveLog.Font.Name := 'Consolas';
+  LiveLog.Font.Size := 8;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -342,21 +418,6 @@ begin
     C := S[I];
     if not (((C >= 'a') and (C <= 'z')) or ((C >= '0') and (C <= '9')) or (C = '.') or (C = '_') or (C = '-')) then Result := False;
   end;
-end;
-
-function HasLetterAndDigit(S: String): Boolean;
-var
-  I: Integer;
-  L, D: Boolean;
-begin
-  L := False;
-  D := False;
-  for I := 1 to Length(S) do
-  begin
-    if ((S[I] >= '0') and (S[I] <= '9')) then D := True
-    else if ((S[I] >= 'a') and (S[I] <= 'z')) or ((S[I] >= 'A') and (S[I] <= 'Z')) or (Ord(S[I]) > 127) then L := True;
-  end;
-  Result := L and D;
 end;
 
 function PortInUse(P: String): Boolean;
@@ -396,9 +457,8 @@ begin
     Login := Lowercase(Trim(OwnerPage.Values[1]));
     Pwd := OwnerPage.Values[2];
     if not ValidLogin(Login) then begin MsgBox('O login precisa ter 3 ou mais letras minúsculas, números, ponto, hífen ou sublinhado, sem espaços.', mbError, MB_OK); Result := False; end
-    else if Length(Pwd) < 8 then begin MsgBox('A senha precisa ter pelo menos 8 caracteres.', mbError, MB_OK); Result := False; end
-    else if not HasLetterAndDigit(Pwd) then begin MsgBox('Use letras e números na senha.', mbError, MB_OK); Result := False; end
-    else if Lowercase(Pwd) = Login then begin MsgBox('A senha não pode ser igual ao login.', mbError, MB_OK); Result := False; end
+    else if Pwd = '' then begin MsgBox('Digite a senha.', mbError, MB_OK); Result := False; end
+    else if Pwd = 'Admin@123' then begin MsgBox('Essa é a senha de exemplo do sistema. Escolha outra.', mbError, MB_OK); Result := False; end
     else if Pwd <> OwnerPage.Values[3] then begin MsgBox('As duas senhas não são iguais.', mbError, MB_OK); Result := False; end;
   end
   else if CurPageID = NetworkPage.ID then
@@ -455,8 +515,8 @@ begin
   if Upgrade then Exit;
   if Trim(CompanyPage.Values[0]) = '' then Result := 'Falta /EMPRESA="Nome da estética".'
   else if not ValidLogin(Lowercase(Trim(OwnerPage.Values[1]))) then Result := 'O /LOGIN precisa ter 3 ou mais letras minúsculas ou números.'
-  else if (Length(OwnerPage.Values[2]) < 8) or not HasLetterAndDigit(OwnerPage.Values[2]) then
-    Result := 'A /SENHA precisa ter 8 ou mais caracteres, com letras e números.'
+  else if OwnerPage.Values[2] = '' then Result := 'Falta /SENHA=... (a senha do dono).'
+  else if OwnerPage.Values[2] = 'Admin@123' then Result := 'A /SENHA não pode ser a senha de exemplo do sistema.'
   else if (StrToIntDef(Port(''), 0) < 1024) or (StrToIntDef(Port(''), 0) > 65535) then Result := '/PORTA inválida.'
   else if PortInUse(Port('')) then Result := 'A porta ' + Port('') + ' já está em uso (use /PORTA=...).';
 end;
@@ -489,7 +549,8 @@ begin
     if FileExists(ExpandConstant('{src}\SQLEXPR_x64_ENU.exe')) then Media := ExpandConstant('{src}\SQLEXPR_x64_ENU.exe');
     Result := RunScript(ExpandConstant('{tmp}\instalar-sql.ps1'), '-Instance SQLEXPRESS -Midia "' + Media + '"',
       'Instalando o SQL Server Express',
-      'Baixando e instalando o banco de dados da Microsoft. Pode levar de 5 a 15 minutos; não feche esta janela.', 40);
+      'Banco de dados da Microsoft: leva de 5 a 30 minutos. Não feche esta janela.',
+      DefaultData + '\instalacao-sql.log|' + DefaultData + '\instalacao-sql-detalhe.log', 120);
     if Result <> '' then
       Result := 'O SQL Server Express não foi instalado:' + #13#10 + Result + #13#10 +
         'Log: ' + DefaultData + '\instalacao-sql.log' + #13#10 +
@@ -524,7 +585,7 @@ begin
   if Upgrade then Params := Params + ' -Atualizar';
   if WizardIsTaskSelected('firewall') then Params := Params + ' -Firewall';
   InstallError := RunScript(ExpandConstant('{app}\scripts\configurar.ps1'), Params, 'Configurando o servidor',
-    'Criando o banco de dados, o serviço do Windows e ligando a API...', 15);
+    'Criando o banco de dados, o serviço do Windows e ligando a API...', DefaultData + '\instalacao.log', 15);
   DeleteFile(F);
   if InstallError <> '' then
     Log('ERRO na configuração: ' + InstallError);

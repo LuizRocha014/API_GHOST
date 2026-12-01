@@ -13,12 +13,20 @@ ONDE ABRIR
   - App da agenda neste computador: atalho "Agenda da Estética" (ou no navegador: http://localhost:PORTA).
   - Celular: instale o APK da pasta "celular" e use como servidor o endereço deste computador na rede,
     com a porta (ex.: http://192.168.0.10:5000). O celular precisa estar no mesmo Wi-Fi.
-  - Monitor do servidor: atalho "Monitor do servidor" (http://localhost:PORTA/monitor).
+  - Painel do servidor: atalho "Painel do servidor" (ou dois cliques no ícone perto do relógio).
+  - Monitor completo, no navegador: http://localhost:PORTA/monitor.
+
+PAINEL DO SERVIDOR
+  Janela do Windows que mostra, em letras grandes, se a agenda está LIGADA ou DESLIGADA e desde quando
+  (ex.: "Ligada desde 25/11/2026 às 08:37 (há 5 h 12 min)"). Tem os botões Ligar, Desligar e Reiniciar,
+  que funcionam sem pedir senha de administrador, e o histórico de quando ligou, desligou ou caiu (queda,
+  falta de luz), com quanto tempo ficou ligada cada vez. Fechar a janela não desliga nada.
 
 ÍCONE PERTO DO RELÓGIO
   Verde = no ar · Amarelo = no ar com atenção · Vermelho = fora do ar · Cinza = serviço parado.
-  Botão direito: abrir o monitor ou a agenda, endereços para o celular, fazer backup agora, pastas de
-  backup e logs, reiniciar/parar/iniciar a API (o Windows pede permissão de administrador).
+  Dois cliques: abre o painel do servidor. Botão direito: painel, monitor completo, agenda, endereços
+  para o celular, fazer backup agora, pastas de backup e logs, reiniciar/desligar/ligar a agenda.
+  Avisa (balão) quando a agenda cai e quando volta.
 
 MONITOR DO SERVIDOR
   Mostra, ao vivo: CPU e memória da API e do computador (com gráficos dos últimos 15 minutos), requisições
@@ -37,7 +45,7 @@ PASTAS
   Log da instalação: C:\ProgramData\AgendaEstetica\instalacao.log
 
 SE ALGO DER ERRADO
-  - Ícone vermelho: botão direito > Reiniciar a API. Veja os erros no monitor ou em
+  - Ícone vermelho: painel do servidor > Reiniciar. Veja os erros no monitor ou em
     C:\ProgramData\AgendaEstetica\logs.
   - Esqueceu a senha do dono: no Prompt de Comando como administrador, rode
       "C:\Program Files\Agenda da Estetica\api\Api.exe" redefinir-senha <login>
@@ -46,14 +54,14 @@ SE ALGO DER ERRADO
     liberada no firewall (rode o instalador de novo marcando essa opção).
 
 RESTAURAR UM BACKUP
-  Os arquivos .bak ficam na pasta de backups. Para restaurar, pare o serviço (ícone > Parar a API) e use o
+  Os arquivos .bak ficam na pasta de backups. Para restaurar, desligue a agenda (painel > Desligar) e use o
   SQL Server Management Studio (Restaurar banco de dados) ou:
     sqlcmd -S .\SQLEXPRESS -E -Q "RESTORE DATABASE [AgendaEstetica] FROM DISK='C:\...\AgendaEstetica-AAAAMMDD-HHMMSS.bak' WITH REPLACE"
-  Depois ligue de novo (ícone > Iniciar a API).
+  Depois ligue de novo (painel > Ligar).
 
 INSTALAR SEM TELAS (outro computador, automação)
   AgendaEstetica-Setup-X.exe /VERYSILENT /SUPPRESSMSGBOXES /LOG="C:\instalacao.txt"
-      /EMPRESA="Brilho Total" /FILIAL="Matriz" /NOME="Seu nome" /LOGIN=dono /SENHA=SuaSenha123
+      /EMPRESA="Brilho Total" /FILIAL="Matriz" /NOME="Seu nome" /LOGIN=dono /SENHA=SuaSenha
       [/PORTA=5000] [/SERVIDOR=".\SQLEXPRESS" /BANCO=AgendaEstetica /USUARIOSQL=... /SENHASQL=...]
       [/BACKUP="D:\Backups"] [/COPIA="E:\Backups"] [/HORA=02:30] [/DIAS=14]
       [/TASKS="firewall,inicio,atalhos"] [/COMPONENTS="api,bandeja,app,celular"]

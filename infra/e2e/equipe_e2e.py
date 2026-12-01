@@ -73,16 +73,16 @@ try:
 
     # ---- cadastro (ou reaproveita o atendente de teste)
     existing = {m["username"]: m for m in team or []}
-    body = {"name": "Atendente Teste", "username": STAFF, "role": "staff", "branchIds": [], "temporaryPassword": "123"}
+    body = {"name": "Atendente Teste", "username": STAFF, "role": "staff", "branchIds": [], "temporaryPassword": ""}
     if STAFF in existing:
         sid = existing[STAFF]["id"]
-        s, p = call("PUT", A1 + f"/equipe/{sid}", {**body, "active": True}, token=tok)
-        check("senha fraca na redefinição = 400", s == 400 and "8 caracteres" in msg(p), f"{s} {p}")
+        s, p = call("PUT", A1 + f"/equipe/{sid}", {**body, "active": True, "temporaryPassword": "Admin@123"}, token=tok)
+        check("senha de exemplo na redefinição = 400", s == 400 and "exemplo" in msg(p), f"{s} {p}")
         s, p = call("PUT", A1 + f"/equipe/{sid}", {**body, "active": True, "temporaryPassword": temp}, token=tok)
         check("atendente de teste reativado com senha provisória", s == 200 and p["mustChangePassword"] and p["active"], f"{s} {p}")
     else:
         s, p = call("POST", A1 + "/equipe", body, token=tok)
-        check("senha fraca no cadastro = 400", s == 400 and "8 caracteres" in msg(p), f"{s} {p}")
+        check("senha vazia no cadastro = 400", s == 400 and "Digite a senha" in msg(p), f"{s} {p}")
         s, p = call("POST", A1 + "/equipe", {**body, "temporaryPassword": temp}, token=tok)
         check("atendente cadastrado com senha provisória", s == 201 and p["role"] == "staff" and p["mustChangePassword"], f"{s} {p}")
         sid = p["id"]
@@ -99,8 +99,8 @@ try:
     check("config também 403 antes de trocar", s == 403, s)
     s, p = call("POST", "/api/auth/senha", {"currentPassword": "errada", "newPassword": "NovaSenha2026"}, token=stok)
     check("trocar com a senha atual errada = 400", s == 400 and "atual" in msg(p), f"{s} {p}")
-    s, p = call("POST", "/api/auth/senha", {"currentPassword": temp, "newPassword": "12345678"}, token=stok)
-    check("senha nova fraca = 400", s == 400, f"{s} {p}")
+    s, p = call("POST", "/api/auth/senha", {"currentPassword": temp, "newPassword": ""}, token=stok)
+    check("senha nova vazia = 400", s == 400, f"{s} {p}")
     s, p = call("POST", "/api/auth/senha", {"currentPassword": temp, "newPassword": "Lavagem2026x"}, token=stok)
     check("senha trocada: token novo sem a troca pendente", s == 200 and p["mustChangePassword"] is False, f"{s} {p}")
     stok = p["accessToken"]

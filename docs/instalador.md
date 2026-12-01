@@ -17,7 +17,7 @@ estas etapas:
 1. **Confere as ferramentas:**
    - .NET SDK 10, git e Flutter (FVM);
    - Inno Setup 6 (se faltar, oferece instalar pelo winget);
-   - o repositório do app ao lado (`..genda_estetica`);
+   - o repositório do app ao lado (`..\agenda_estetica`);
    - avisa se há mudanças não commitadas.
 2. **Pergunta o tipo de versão:**
    - **correção**: 1.0.0 → 1.0.1;
@@ -48,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File installer\gerar-versao.ps1 -Tipo correc
 # -Tipo correcao|novidade|grande|mesma  -Apps (compila o Flutter)  -Sql (mídia offline)  -AreaDeTrabalho  -Commit
 ```
 
-Só o build, sem mexer na versão: `installeruild.ps1 [-CompilarApps] [-Versao 1.2.3]`.
+Só o build, sem mexer na versão: `installer\build.ps1 [-CompilarApps] [-Versao 1.2.3]`.
 
 ### Prévia das telas (manual)
 
@@ -64,7 +64,7 @@ salva as quatro cores e o menu em PNG com `AgendaMonitor.exe --captura <pasta>`.
 | Tarefas | Liberar a porta no firewall, ícone ao entrar no Windows, atalhos na área de trabalho |
 | Banco de dados | SQL Server Express deste computador (instala se não houver) ou outro SQL Server (servidor, banco, login SQL opcional) |
 | Sua estética | Nome da estética e da filial |
-| Login do dono | Nome, login e senha (mesma regra da API: 8+ caracteres, letras e números) |
+| Login do dono | Nome, login e senha (qualquer senha; só não pode ficar vazia) |
 | Rede | Porta (padrão 5000; o instalador avisa se já está em uso) |
 | Backup | Pasta, segunda cópia (HD externo ou nuvem), hora e por quantos dias guardar |
 
@@ -81,7 +81,8 @@ Na atualização essas telas são puladas. Os valores ficam guardados em `HKLM\S
      - liga o TCP e o SQL Browser.
 2. **Depois de copiar** (`scripts/configurar.ps1`):
    1. Cria o serviço `AgendaEstetica` na conta virtual `NT SERVICE\AgendaEstetica`, sem senha. O início é automático
-      (atrasado), e ele religa em 5 s, 15 s e 60 s se cair.
+      (atrasado), e ele religa em 5 s, 15 s e 60 s se cair. Os usuários conectados no computador (`IU`) ganham
+      permissão de ligar, desligar e reiniciar o serviço, para o painel funcionar sem o aviso de administrador.
    2. Cria as pastas em `C:\ProgramData\AgendaEstetica` (`logs` e `backups`) e dá permissão:
       - ao serviço, nas pastas;
       - ao SQL Server, na pasta de backup, porque é ele que grava o `.bak`.
@@ -103,7 +104,7 @@ Logs: `C:\ProgramData\AgendaEstetica\instalacao.log` e `instalacao-sql.log`. O l
 
 ```text
 AgendaEstetica-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /LOG="C:\instalacao.txt"
-  /EMPRESA="Brilho Total" /FILIAL=Matriz /NOME="Fulano" /LOGIN=dono /SENHA=SuaSenha123
+  /EMPRESA="Brilho Total" /FILIAL=Matriz /NOME="Fulano" /LOGIN=dono /SENHA=SuaSenha
   [/PORTA=5000] [/SERVIDOR=".\SQLEXPRESS" /BANCO=AgendaEstetica /USUARIOSQL=... /SENHASQL=...]
   [/BACKUP="D:\Backups"] [/COPIA="E:\Backups"] [/HORA=02:30] [/DIAS=14]
   [/TASKS="firewall,inicio,atalhos"] [/COMPONENTS="api,bandeja,app,celular"]
@@ -121,6 +122,7 @@ de outro aparelho pede o login do dono. Ela usa:
 | `GET /api/monitor/logs` | Últimos 200 avisos e erros |
 | `GET /api/monitor/log-arquivo?dia=AAAAMMDD` | Log completo do dia |
 | `POST /api/monitor/backup` | Faz um backup agora |
+| `GET /api/monitor/historico` | Quando a API ligou, desligou ou caiu |
 
 O que a página mostra:
 
@@ -154,7 +156,23 @@ O backup usa `BACKUP DATABASE ... WITH CHECKSUM`, conferido com `RESTORE VERIFYO
 apaga os arquivos mais velhos que o prazo. Se o computador estava desligado na hora, o backup roda alguns minutos depois
 de ligar. Depois de uma falha, tenta de novo de hora em hora.
 
-## Ícone da bandeja (`src/Tray`)
+## Painel do servidor e ícone da bandeja (`src/Tray`)
+
+`AgendaMonitor.exe --painel` (atalho **Painel do servidor**, ou dois cliques no ícone) abre uma janela com:
+
+- **LIGADA** / **DESLIGADA** / **LIGANDO…** / **SEM RESPOSTA** em letras grandes e desde quando (ex.: "Ligada desde
+  25/11/2026 às 08:37 (há 5 h 12 min)");
+- porta, versão, CPU, memória, aparelhos conectados e último backup;
+- botões **Ligar**, **Desligar** (pede confirmação) e **Reiniciar**, sem o aviso de administrador (ver a permissão
+  `IU` acima; numa instalação antiga, cai no aviso do UAC);
+- o **histórico**: quando ligou, desligou ou caiu, e quanto tempo ficou ligada cada vez.
+
+O Windows 11 não anota mais no Visualizador de Eventos quando um serviço liga ou para, então a API grava o histórico
+em `logs\historico.log` (`ServiceHistory`): "ligou" ao subir, "desligou" ao parar normalmente e, se ao subir o último
+evento era "ligou", "caiu" com o horário da última batida (`historico.batida`, gravada a cada 30 s). O painel lê o
+arquivo direto, então mostra o histórico mesmo com a API parada; a API também o expõe em `GET /api/monitor/historico`.
+Fechar a janela só a esconde; o ícone continua vigiando.
+
 
 | Cor | Situação |
 |---|---|
@@ -169,9 +187,10 @@ Ele avisa (balão) quando a API cai e quando volta. O menu tem:
 - endereços para o celular (copia o primeiro);
 - fazer backup agora;
 - pastas de backups e logs;
-- reiniciar, parar ou iniciar a API (pede administrador).
+- reiniciar, desligar ou ligar a agenda.
 
-A porta e as pastas vêm do `appsettings.Production.json` em `..\api`.
+A porta e as pastas vêm do registro do instalador (`HKLM\SOFTWARE\AgendaEstetica`) e, se der para ler, do
+`appsettings.Production.json` em `..\api` (ele fica só para administradores).
 
 ## Desinstalar
 
